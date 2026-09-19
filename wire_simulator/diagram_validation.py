@@ -4,6 +4,7 @@ from collections.abc import Mapping
 import math
 
 from .components import COMPONENT_PROPERTY_SCHEMAS, COMPONENT_STYLES
+from .custom_switches import custom_switch_signature
 from .diagram_io import has_supported_envelope
 from .editor_models import WIRE_COLORS
 
@@ -124,11 +125,12 @@ def validate_diagram(
         raise DiagramValidationError("invalid_diagram")
 
     component_fields = {
-        "id", "kind", "x", "y", "properties", "gauge_value", "switch_position"
+        "id", "kind", "x", "y", "properties"
     }
-    wire_fields = {"id", "color", "start", "end", "nodes"}
+    wire_fields = {"id", "start", "end", "nodes"}
     loadable_components: list[dict[str, object]] = []
     excluded_component_ids: set[int] = set()
+    detached_component_ids: set[int] = set()
     component_ids: set[int] = set()
     terminal_names_by_component_id: dict[int, set[str]] = {}
     for record in component_records:
@@ -150,23 +152,48 @@ def validate_diagram(
             raise _invalid()
         _finite_number(record["x"])
         _finite_number(record["y"])
-        _bounded_integer(record["gauge_value"], 0, 100)
+        if "gauge_value" not in record:
+            record["gauge_value"] = 50
+            if defaulted_options is not None:
+                defaulted_options.add(f"{kind} #{component_id}: gauge_value")
+        try:
+            _bounded_integer(record["gauge_value"], 0, 100)
+        except DiagramValidationError:
+            record["gauge_value"] = 50
+            if defaulted_options is not None:
+                defaulted_options.add(f"{kind} #{component_id}: gauge_value")
         properties = record["properties"]
         if not isinstance(properties, dict):
             raise _invalid()
-        unsupported_choice: str | None = None
+        expected_property_keys: set[str] = set()
         for field in COMPONENT_PROPERTY_SCHEMAS.get(kind, []):
             key = str(field["key"])
+            expected_property_keys.add(key)
+            if "units" in field:
+                expected_property_keys.add(f"{key}_unit")
             if key not in properties:
-                continue
+                properties[key] = field["default"]
+                if "units" in field:
+                    properties[f"{key}_unit"] = field["default_unit"]
+                if key in {"pickup_type", "switch_type", "jack_type"}:
+                    detached_component_ids.add(component_id)
+                if defaulted_options is not None:
+                    defaulted_options.add(f"{kind} #{component_id}: {key}")
             if field["type"] == "choice":
                 value = str(properties[key])
                 if kind == "switch" and value.startswith("custom:"):
-                    continue
-                if value not in field["choices"]:
+                    pass
+                elif value not in field["choices"]:
+                    properties[key] = field["default"]
                     if key in {"pickup_type", "switch_type", "jack_type"}:
-                        unsupported_choice = value
-                        break
+                        detached_component_ids.add(component_id)
+                    if defaulted_options is not None:
+                        defaulted_options.add(f"{kind} #{component_id}: {key}")
+            else:
+                try:
+                    if _finite_number(properties[key]) <= 0.0:
+                        raise _invalid()
+                except DiagramValidationError:
                     properties[key] = field["default"]
                     if defaulted_options is not None:
                         defaulted_options.add(f"{kind} #{component_id}: {key}")
@@ -178,17 +205,19 @@ def validate_diagram(
                 properties[f"{key}_unit"] = field["default_unit"]
                 if defaulted_options is not None:
                     defaulted_options.add(f"{kind} #{component_id}: {key}")
-        if unsupported_choice is not None:
-            excluded_component_ids.add(component_id)
-            if unsupported_components is not None:
-                unsupported_components.add(f"{kind}: {unsupported_choice}")
-            continue
+        for unsupported_key in set(properties) - expected_property_keys:
+            if defaulted_options is not None:
+                defaulted_options.add(
+                    f"{kind} #{component_id}: {unsupported_key}"
+                )
         _validate_component_properties(kind, properties, custom_switches)
         if kind == "jack" and properties.get("jack_type") != "mono":
             raise _invalid()
         rotation = record.get("rotation", 0)
         if not isinstance(rotation, int) or rotation not in (0, 90, 180, 270):
-            raise _invalid()
+            record["rotation"] = 0
+            if defaulted_options is not None:
+                defaulted_options.add(f"{kind} #{component_id}: rotation")
         switch_type = str(properties.get("switch_type", ""))
         if (
             kind == "switch"
@@ -200,26 +229,52 @@ def validate_diagram(
             if missing_custom_switches is not None:
                 missing_custom_switches.add(switch_name)
             continue
+        if "switch_position" not in record:
+            record["switch_position"] = 1
+            if defaulted_options is not None:
+                defaulted_options.add(
+                    f"{kind} #{component_id}: switch_position"
+                )
         if kind == "switch":
             if switch_type.startswith("custom:"):
-                max_position = len(
-                    getattr(custom_switches[switch_type.removeprefix("custom:")], "positions")
-                )
+                definition = custom_switches[switch_type.removeprefix("custom:")]
+                max_position = len(getattr(definition, "positions"))
+                saved_signature = record.get("custom_switch_signature")
+                if saved_signature is not None:
+                    if not isinstance(saved_signature, str):
+                        raise _invalid()
+                    if saved_signature != custom_switch_signature(definition):
+                        detached_component_ids.add(component_id)
             else:
                 max_position = (
                     5
                     if switch_type in ("blade_5way", "super_switch_5way_4pole")
                     else 3
                 )
-            _bounded_integer(record["switch_position"], 1, max_position)
+            try:
+                _bounded_integer(record["switch_position"], 1, max_position)
+            except DiagramValidationError:
+                record["switch_position"] = 1
+                detached_component_ids.add(component_id)
+                if defaulted_options is not None:
+                    defaulted_options.add(
+                        f"switch #{component_id}: switch_position"
+                    )
         else:
-            _bounded_integer(record["switch_position"], 1, 1)
+            try:
+                _bounded_integer(record["switch_position"], 1, 1)
+            except DiagramValidationError:
+                record["switch_position"] = 1
+                if defaulted_options is not None:
+                    defaulted_options.add(
+                        f"{kind} #{component_id}: switch_position"
+                    )
         terminal_names_by_component_id[component_id] = _component_terminal_names(
             kind, properties, custom_switches
         )
         loadable_components.append(record)
 
-    if sum(record.get("kind") == "jack" for record in component_records) > 1:
+    if sum(record.get("kind") == "jack" for record in loadable_components) > 1:
         raise DiagramValidationError("multiple_jacks")
 
     wire_ids: set[int] = set()
@@ -231,8 +286,16 @@ def validate_diagram(
         if wire_id in wire_ids:
             raise _invalid()
         wire_ids.add(wire_id)
-        if record["color"] not in WIRE_COLORS or not isinstance(record["nodes"], list):
+        if not isinstance(record["nodes"], list):
             raise _invalid()
+        if (
+            "color" not in record
+            or not isinstance(record["color"], str)
+            or record["color"] not in WIRE_COLORS
+        ):
+            record["color"] = "blue"
+            if defaulted_options is not None:
+                defaulted_options.add(f"wire #{wire_id}: color")
         for node in record["nodes"]:
             if not isinstance(node, (list, tuple)) or len(node) != 2:
                 raise _invalid()
@@ -277,16 +340,26 @@ def validate_diagram(
                 continue
             for endpoint in (record["start"], record["end"]):
                 dependency = endpoint_dependency(endpoint)
+                detached_component = (
+                    endpoint.get("type") == "terminal"
+                    and endpoint.get("component_id") in detached_component_ids
+                )
                 if (
                     endpoint.get("type") == "terminal"
                     and endpoint.get("component_id") in excluded_component_ids
+                ) or (
+                    detached_component
                 ) or (
                     dependency == -1
                 ) or (
                     dependency is not None and dependency in excluded_wire_ids
                 ):
                     excluded_wire_ids.add(wire_id)
-                    if dependency == -1 or dependency in terminal_incompatible_wire_ids:
+                    if (
+                        detached_component
+                        or dependency == -1
+                        or dependency in terminal_incompatible_wire_ids
+                    ):
                         terminal_incompatible_wire_ids.add(wire_id)
                         if unrestorable_wires is not None:
                             unrestorable_wires.add(wire_id)

@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import hashlib
+import json
 from pathlib import Path
 import re
 import sys
@@ -34,6 +36,26 @@ class CustomSwitchDefinition:
 class CustomSwitchLoadError:
     source_path: Path
     message: str
+
+
+def custom_switch_signature(definition: CustomSwitchDefinition) -> str:
+    """Return a stable signature for the switch's electrical definition."""
+    position_connections = []
+    for position in definition.positions:
+        normalized_pairs = sorted(
+            tuple(sorted((int(pair[0]), int(pair[1]))))
+            for pair in position.connections
+        )
+        position_connections.append(normalized_pairs)
+    payload = {
+        "columns": definition.columns,
+        "rows": definition.rows,
+        "positions": position_connections,
+    }
+    encoded = json.dumps(
+        payload, sort_keys=True, separators=(",", ":")
+    ).encode("utf-8")
+    return hashlib.sha256(encoded).hexdigest()
 
 
 def custom_switch_directory() -> Path:
@@ -131,14 +153,16 @@ def _load_definition(path: Path) -> CustomSwitchDefinition:
             raise ValueError(f"{path.name}: connections must use the '(n,m)' format")
         pair_matches = list(pair_pattern.finditer(body))
         connections: list[tuple[str, ...]] = []
-        used_in_position: set[str] = set()
+        seen_pairs: set[tuple[str, str]] = set()
         for pair_match in pair_matches:
             pair = (pair_match.group(1), pair_match.group(2))
-            if (pair[0] == pair[1] or not set(pair) <= terminal_ids
-                    or used_in_position & set(pair)):
-                raise ValueError(f"{path.name}: invalid or overlapping terminal pair")
-            used_in_position.update(pair)
-            connections.append(pair)
+            if pair[0] == pair[1] or not set(pair) <= terminal_ids:
+                raise ValueError(f"{path.name}: invalid terminal pair")
+            normalized_pair = tuple(sorted(pair, key=int))
+            if normalized_pair in seen_pairs:
+                continue
+            seen_pairs.add(normalized_pair)
+            connections.append(normalized_pair)
         positions.append(CustomSwitchPosition(position_name, tuple(connections)))
 
     if position_source[cursor:].strip():

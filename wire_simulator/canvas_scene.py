@@ -182,8 +182,8 @@ class CanvasSceneMixin:
         self.canvas.bind("<Button-5>", lambda event: self._on_linux_mouse_wheel(event, -1))
         shortcuts = (
             ("<Delete>", self._delete_shortcut, True),
-            ("<Control-z>", self._undo_shortcut, False),
-            ("<Control-y>", self._redo_shortcut, False),
+            ("<Control-z>", self._undo_shortcut, True),
+            ("<Control-y>", self._redo_shortcut, True),
             ("<Control-s>", self._save_shortcut, False),
             ("<Control-l>", self._load_shortcut, False),
             ("<Control-n>", self._new_diagram_shortcut, False),

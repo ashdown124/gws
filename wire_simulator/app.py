@@ -107,6 +107,7 @@ class WireSimulatorApp(
         self.show_component_labels = tk.BooleanVar(value=True)
         self.current_diagram_path: str | None = None
         self.saved_diagram_snapshot: dict[str, object] | None = None
+        self.compatibility_load_modified = False
         self.canvas_zoom = 1.0
         self.canvas_zoom_offset_x = 0.0
         self.canvas_zoom_offset_y = 0.0
@@ -171,12 +172,16 @@ class WireSimulatorApp(
     def _mark_diagram_clean(self, path: str | None = None) -> None:
         self.current_diagram_path = path
         self.saved_diagram_snapshot = self._build_diagram_snapshot()
+        self.compatibility_load_modified = False
         self._refresh_document_state()
 
     def _document_is_dirty(self) -> bool:
         return (
-            self.saved_diagram_snapshot is not None
-            and self._build_diagram_snapshot() != self.saved_diagram_snapshot
+            self.compatibility_load_modified
+            or (
+                self.saved_diagram_snapshot is not None
+                and self._build_diagram_snapshot() != self.saved_diagram_snapshot
+            )
         )
 
     def _refresh_document_state(self) -> None:

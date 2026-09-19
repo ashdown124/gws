@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-09-20 (1.1.1)
+
+- Improved custom switch compatibility.
+- Improved diagram loading compatibility.
+- Improved undo and redo shortcut handling in text fields.
+
 ## 2026-09-05 (1.1.0)
 
 - Added the 5-way 4-pole Super Switch.

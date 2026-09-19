@@ -6,6 +6,7 @@ import tkinter as tk
 from tkinter import filedialog, messagebox
 
 from .components import COMPONENT_STYLES, CanvasComponent
+from .custom_switches import custom_switch_signature
 from .diagram_io import build_diagram, load_diagram, save_diagram
 from .diagram_validation import DiagramValidationError, validate_diagram
 from .editor_models import WIRE_COLORS, WireConnection
@@ -148,7 +149,7 @@ class DiagramControllerMixin:
             x, y = self._component_position(component)
             x, y = self._canvas_to_diagram_point(x, y)
             x, y = round(x, 6), round(y, 6)
-            components.append({
+            component_record = {
                 "id": component.component_id,
                 "kind": component.kind,
                 "name": component.custom_name,
@@ -158,7 +159,16 @@ class DiagramControllerMixin:
                 "gauge_value": component.gauge_value,
                 "switch_position": component.switch_position,
                 "rotation": component.rotation,
-            })
+            }
+            switch_type = component.properties.get("switch_type", "")
+            if component.kind == "switch" and switch_type.startswith("custom:"):
+                switch_name = switch_type.removeprefix("custom:")
+                definition = self.custom_switches.get(switch_name)
+                if definition is not None:
+                    component_record["custom_switch_signature"] = (
+                        custom_switch_signature(definition)
+                    )
+            components.append(component_record)
         wires = [{
             "id": wire.wire_id,
             "color": wire.color,
@@ -445,6 +455,9 @@ class DiagramControllerMixin:
                 parent=self.root,
             )
         self._mark_diagram_clean(path)
+        if compatibility_messages:
+            self.compatibility_load_modified = True
+            self._refresh_document_state()
 
     def _load_shortcut(self, _event: tk.Event) -> str:
         self._load_diagram()
@@ -460,7 +473,9 @@ class DiagramControllerMixin:
             self._reset_canvas_zoom()
             self._reset_canvas_view()
             return
-        if (self.components or self.wires) and not messagebox.askyesno(
+        if (
+            self.components or self.wires or self._document_is_dirty()
+        ) and not messagebox.askyesno(
             self.localization.text("new_diagram_confirm_title"),
             self.localization.text("new_diagram_confirm_message"),
             parent=self.root,
