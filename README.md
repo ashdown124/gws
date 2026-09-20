@@ -6,7 +6,17 @@ Current release: **1.1.1**
 
 ## Installation and running
 
-Python 3.10 or later, Git, and Tkinter are required. No third-party Python packages are needed.
+Python 3.10 or later and Tkinter are required. Git is only needed when installing or updating through Git. No third-party Python packages are needed.
+
+The latest packaged source can be downloaded from [GitHub Releases](https://github.com/ashdown124/gws/releases). Extract the downloaded archive, open a terminal in the extracted folder, and run:
+
+```powershell
+python main.py
+```
+
+On Windows, the application can also be started by running `app.bat`.
+
+Alternatively, install the project with Git:
 
 ```powershell
 git clone https://github.com/ashdown124/gws.git
@@ -14,7 +24,11 @@ cd gws
 python main.py
 ```
 
-On Windows, the application can also be started with `app.bat`.
+To update an existing Git installation, run the following command in the `gws` folder:
+
+```powershell
+git pull
+```
 
 ## Basic usage
 
