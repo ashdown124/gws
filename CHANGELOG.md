@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-01 (1.1.2)
+
+- Updated the potentiometer symbol.
+- Improved numerical readouts.
+
 ## 2026-09-20 (1.1.1)
 
 - Improved custom switch compatibility.

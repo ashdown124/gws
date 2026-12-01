@@ -183,6 +183,8 @@ class PropertiesPanelMixin:
         if component.kind == "switch" and previous_switch_type != component.properties.get("switch_type"):
             self._delete_wires_for_component(component.tag)
         component.update_visual()
+        if component.kind == "potentiometer":
+            component.set_gauge_value(component.gauge_value)
         component.set_detail(self._component_detail(component))
         self._refresh_component_wire_panel()
         self._render_property_editor()

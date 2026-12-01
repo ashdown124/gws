@@ -95,13 +95,13 @@ class ComponentSymbolRenderer:
             tags=("component", "component_body", self.tag),
         )
         self.canvas.create_line(
-            x, y + 35.2, x, y + 18.4, x, y + 18.4, x, resistor_y + 3.2,
-            fill="#2563eb", width=3, arrow="last", arrowshape=(10, 12, 5),
+            x, y - 47.2, x, y - 31.2, x, y - 31.2, x, resistor_y - 10,
+            fill="#2563eb", width=3, arrow="last", arrowshape=(9, 11, 4),
             tags=("component", "component_body", self.gauge_fill_tag, self.tag),
         )
         for terminal_name, end_x, end_y in (
             ("1", x - 44, resistor_y),
-            ("2", x, y + 35.2),
+            ("2", x, y - 47.2),
             ("3", x + 44, resistor_y),
         ):
             terminal = self.canvas.create_oval(
@@ -121,6 +121,11 @@ class ComponentSymbolRenderer:
             x + 44, y + 33.6, text="50", fill="#2563eb",
             font=("Arial", 9, "bold"),
             tags=("component", "component_body", self.gauge_text_tag, self.tag),
+        )
+        self.canvas.create_text(
+            x + 44, y + 18.6, text="1–2: 10%", fill="#dc2626",
+            font=("Arial", 8, "bold"),
+            tags=("component", "component_body", self.gauge_ratio_text_tag, self.tag),
         )
         self.set_gauge_value(self.gauge_value)
 

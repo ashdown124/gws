@@ -2,7 +2,7 @@
 
 Guitar Wiring Simulator (GWS) is a Python/Tkinter application for designing and analyzing passive electric-guitar wiring. English and Korean interfaces are included.
 
-Current release: **1.1.1**
+Version: **1.1.2**
 
 ## Installation and running
 
@@ -14,7 +14,7 @@ The latest packaged source can be downloaded from [GitHub Releases](https://gith
 python main.py
 ```
 
-On Windows, the application can also be started by running `app.bat`.
+On Windows, run `GWS.bat`.
 
 Alternatively, install the project with Git:
 

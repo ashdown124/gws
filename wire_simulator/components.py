@@ -137,6 +137,7 @@ class CanvasComponent(ComponentSymbolRenderer):
         self.gauge_track_tag = f"pot_gauge_track_{component_id}"
         self.gauge_fill_tag = f"pot_gauge_fill_{component_id}"
         self.gauge_text_tag = f"pot_gauge_text_{component_id}"
+        self.gauge_ratio_text_tag = f"pot_gauge_ratio_text_{component_id}"
         self.gauge_value = 50
         self.terminals: dict[str, int] = {}
         self.external_terminal_labels: dict[str, int] = {}
@@ -187,7 +188,7 @@ class CanvasComponent(ComponentSymbolRenderer):
             elif self.kind == "potentiometer":
                 hitbox_x1, hitbox_y1, hitbox_x2, hitbox_y2 = self.hitbox_bounds
                 self.hitbox_bounds = (
-                    hitbox_x1, hitbox_y1 + 15,
+                    hitbox_x1, hitbox_y1 - 10,
                     hitbox_x2, hitbox_y2,
                 )
             elif self.kind in ("resistor", "capacitor"):
@@ -366,6 +367,18 @@ class CanvasComponent(ComponentSymbolRenderer):
         center_x = (x1 + x2) / 2
         self.canvas.coords(self.label_tag, center_x, y1 - 7)
         self.canvas.coords(self.detail_tag, center_x, y2 + 9)
+        self._position_potentiometer_readout()
+
+    def _position_potentiometer_readout(self) -> None:
+        """Keep the potentiometer ratio and position legible after rotation."""
+        if self.kind != "potentiometer" or self.hitbox_bounds is None:
+            return
+        _x1, _y1, x2, y2 = self.hitbox_bounds
+        readout_x = x2 - 8
+        self.canvas.coords(self.gauge_ratio_text_tag, readout_x, y2 - 34)
+        self.canvas.itemconfigure(self.gauge_ratio_text_tag, anchor="e")
+        self.canvas.coords(self.gauge_text_tag, readout_x, y2 - 17)
+        self.canvas.itemconfigure(self.gauge_text_tag, anchor="e")
 
     def _position_external_terminal_labels(self) -> None:
         """Place jack and built-in switch labels outside their terminal circles."""
@@ -468,6 +481,8 @@ class CanvasComponent(ComponentSymbolRenderer):
                     or "rename_control" in tags
                     or self.label_tag in tags
                     or self.detail_tag in tags
+                    or self.gauge_text_tag in tags
+                    or self.gauge_ratio_text_tag in tags
                 ):
                     continue
                 coords = self.canvas.coords(item)
@@ -604,6 +619,8 @@ class CanvasComponent(ComponentSymbolRenderer):
         self._apply_zoom_text_visibility()
 
     def set_gauge_value(self, value: int) -> None:
+        from .circuit_simulation import CircuitSimulator
+
         rotation = self._begin_visual_update()
         self.gauge_value = max(0, min(100, int(value)))
         track_items = self.canvas.find_withtag(self.gauge_track_tag)
@@ -617,12 +634,19 @@ class CanvasComponent(ComponentSymbolRenderer):
         resistor_y = (y1 + y2) / 2
         self.canvas.coords(
             self.gauge_fill_tag,
-            center_x, y2 + 31.2,
-            center_x, y2 + 14.4,
-            target_x, y2 + 14.4,
-            target_x, resistor_y + 3.2,
+            center_x, y1 - 28.8,
+            center_x, y1 - 12.8,
+            target_x, y1 - 12.8,
+            target_x, resistor_y - 10,
         )
         self.canvas.itemconfigure(self.gauge_text_tag, text=str(self.gauge_value))
+        resistance_12_ratio = CircuitSimulator.potentiometer_taper_ratio(
+            self.gauge_value, self.properties["taper"]
+        )
+        self.canvas.itemconfigure(
+            self.gauge_ratio_text_tag,
+            text=f"1–2: {round(resistance_12_ratio * 100)}%",
+        )
         self._end_visual_update(rotation)
 
     def update_visual(self) -> None:
@@ -873,6 +897,7 @@ class CanvasComponent(ComponentSymbolRenderer):
             self.detail_tag,
             self.switch_position_text_tag,
             self.gauge_text_tag,
+            self.gauge_ratio_text_tag,
         ]
         if self.display_scale <= 0.5:
             tags_to_suppress.append("terminal_label")
